@@ -2,7 +2,9 @@
 /node_modules
 
 # generated content
+.next
 .source
+out
 
 # test & build
 /coverage

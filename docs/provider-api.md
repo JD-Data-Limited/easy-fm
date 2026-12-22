@@ -26,7 +26,6 @@ const provider: DatabaseProvider = {
   async connect(context): Promise<ProviderConnection> {
     return {
       formatting: this.formatting,
-      maxSessions: 1,
       async openSession(signal): Promise<ProviderSession> {
         return {
           async execute(operation) {
@@ -49,8 +48,8 @@ const database = Database.create({provider})
 
 ## Rules
 
-- `maxSessions: 1` selects serialized single-session behavior; larger values allow bounded
-  pooling.
+- Omitted `maxSessions` selects serialized single-session behavior; values greater than
+  one enable bounded pooling.
 - `execute` receives typed layout, script, record, and upload operations—not HTTP paths.
 - Throw `ProviderSessionExpiredError` when session cannot continue. Core retries safe
   reads once.

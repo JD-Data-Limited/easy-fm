@@ -4,7 +4,9 @@ module.exports = {
     watchman: false,
     collectCoverageFrom: ['src/**/*.ts', '!src/**/*.d.ts', '!src/bin/**'],
     moduleNameMapper: {
-        '^(.+)\\.js$': '$1', // Remove .js extension for imports
+        '^@jd-data-limited/easy-fm$': '<rootDir>/dist/index.js',
+        '^@jd-data-limited/easy-fm/typegen$': '<rootDir>/dist/typegen/index.js',
+        '^(\\.{1,2}/.+)\\.js$': '$1', // Remove .js only from relative imports
     },
     moduleFileExtensions: ['ts', 'js', 'json'],
     transform: {
