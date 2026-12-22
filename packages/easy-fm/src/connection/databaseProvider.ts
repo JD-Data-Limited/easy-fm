@@ -144,9 +144,15 @@ export type DatabaseOperationResult<K extends DatabaseOperationType> =
     DatabaseOperationMap[K]['result'];
 
 export class ProviderSessionExpiredError extends Error {
-    constructor(message = 'Provider session expired', options?: ErrorOptions) {
+    readonly retryable: boolean | undefined;
+
+    constructor(
+        message = 'Provider session expired',
+        options?: ErrorOptions & { retryable?: boolean },
+    ) {
         super(message, options);
         this.name = 'ProviderSessionExpiredError';
+        this.retryable = options?.retryable;
     }
 }
 export class ContainerSessionAffinityError extends Error {

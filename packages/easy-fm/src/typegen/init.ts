@@ -1,18 +1,24 @@
 import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
-export interface DataApiInitAnswers {
-    provider: 'data-api/odata';
-    transports: 'data-api' | 'odata' | 'both';
+interface DataApiInitBase {
     hostname: string;
     database: string;
-    username: string;
-    password: string;
     output: string;
 }
+type DataApiInitCredential =
+    | { transport: 'data-api'; username: string; password: string }
+    | { transport: 'otto'; token: string }
+;
+export type DataApiInitAnswers = DataApiInitBase & DataApiInitCredential;
+export type DataApiInitDatabaseAnswers = DataApiInitCredential & {
+    key: string;
+    hostname: string;
+    database: string;
+};
 export interface MultiDatabaseInitAnswers {
     output: string;
-    databases: Array<DataApiInitAnswers & { key: string }>;
+    databases: DataApiInitDatabaseAnswers[];
 }
 
 export async function configExists(path: string) {
@@ -42,12 +48,14 @@ export async function writeDataApiInitialization(
     } finally {
         await file.close();
     }
-    await updateEnvironment(envPath, {
+    const environment = {
         FM_HOST: answers.hostname,
         FM_DATABASE: answers.database,
-        FM_USERNAME: answers.username,
-        FM_PASSWORD: answers.password,
-    });
+        ...(answers.transport === 'otto'
+            ? { FM_OTTO_TOKEN: answers.token }
+            : { FM_USERNAME: answers.username, FM_PASSWORD: answers.password }),
+    };
+    await updateEnvironment(envPath, environment);
     await ensureEnvironmentIgnored(directory);
 }
 
@@ -70,8 +78,12 @@ export async function writeMultiDatabaseInitialization(
         Object.assign(environment, {
             [`${prefix}_HOST`]: db.hostname,
             [`${prefix}_DATABASE`]: db.database,
-            [`${prefix}_USERNAME`]: db.username,
-            [`${prefix}_PASSWORD`]: db.password,
+            ...(db.transport === 'otto'
+                ? { [`${prefix}_OTTO_TOKEN`]: db.token }
+                : {
+                    [`${prefix}_USERNAME`]: db.username,
+                    [`${prefix}_PASSWORD`]: db.password,
+                }),
         });
     }
     await updateEnvironment(resolve(directory, '.env'), environment);
@@ -97,6 +109,12 @@ export async function readEnvironment(path: string): Promise<Record<string, stri
 }
 
 function renderConfig(answers: DataApiInitAnswers) {
+    const runtime = answers.transport === 'otto'
+        ? "{provider: 'otto', hostnameEnv: 'FM_HOST', databaseEnv: 'FM_DATABASE', tokenEnv: 'FM_OTTO_TOKEN'}"
+        : "{provider: 'data-api', hostnameEnv: 'FM_HOST', databaseEnv: 'FM_DATABASE', usernameEnv: 'FM_USERNAME', passwordEnv: 'FM_PASSWORD'}";
+    const credentials = answers.transport === 'otto'
+        ? "{method: 'otto', token: required('FM_OTTO_TOKEN')}"
+        : "{method: 'filemaker', username: required('FM_USERNAME'), password: required('FM_PASSWORD')}";
     return `import {dataApiSchemaSource, defineTypegenConfig} from '@jd-data-limited/easy-fm/typegen'
 
 function required (name) {
@@ -108,12 +126,11 @@ function required (name) {
 export default defineTypegenConfig({
     output: ${JSON.stringify(answers.output)},
     entrypoint: './src/easyfm.ts',
-    transports: ${JSON.stringify(answers.transports === 'both' ? ['data-api', 'odata'] : [answers.transports])},
-    runtime: {provider: 'data-api', hostnameEnv: 'FM_HOST', databaseEnv: 'FM_DATABASE', usernameEnv: 'FM_USERNAME', passwordEnv: 'FM_PASSWORD'},
+    runtime: ${runtime},
     source: dataApiSchemaSource({
         hostname: required('FM_HOST'),
         database: required('FM_DATABASE'),
-        credentials: {method: 'filemaker', username: required('FM_USERNAME'), password: required('FM_PASSWORD')},
+        credentials: ${credentials},
         externalSources: []
     })
 })
@@ -124,9 +141,13 @@ function renderMultiConfig(answers: MultiDatabaseInitAnswers) {
     const databases = answers.databases
         .map((db) => {
             const prefix = envPrefix(db.key);
-            const transports =
-                db.transports === 'both' ? ['data-api', 'odata'] : [db.transports];
-            return `${JSON.stringify(db.key)}: {provider: 'data-api/odata', transports: ${JSON.stringify(transports)}, runtime: {provider: 'data-api', hostnameEnv: '${prefix}_HOST', databaseEnv: '${prefix}_DATABASE', usernameEnv: '${prefix}_USERNAME', passwordEnv: '${prefix}_PASSWORD'}, source: dataApiSchemaSource({hostname: required('${prefix}_HOST'), database: required('${prefix}_DATABASE'), credentials: {method: 'filemaker', username: required('${prefix}_USERNAME'), password: required('${prefix}_PASSWORD')}, externalSources: []})}`;
+            const runtime = db.transport === 'otto'
+                ? `{provider: 'otto', hostnameEnv: '${prefix}_HOST', databaseEnv: '${prefix}_DATABASE', tokenEnv: '${prefix}_OTTO_TOKEN'}`
+                : `{provider: 'data-api', hostnameEnv: '${prefix}_HOST', databaseEnv: '${prefix}_DATABASE', usernameEnv: '${prefix}_USERNAME', passwordEnv: '${prefix}_PASSWORD'}`;
+            const credentials = db.transport === 'otto'
+                ? `{method: 'otto', token: required('${prefix}_OTTO_TOKEN')}`
+                : `{method: 'filemaker', username: required('${prefix}_USERNAME'), password: required('${prefix}_PASSWORD')}`;
+            return `${JSON.stringify(db.key)}: {runtime: ${runtime}, source: dataApiSchemaSource({hostname: required('${prefix}_HOST'), database: required('${prefix}_DATABASE'), credentials: ${credentials}, externalSources: []})}`;
         })
         .join(',\n        ');
     return `import {dataApiSchemaSource, defineTypegenConfig} from '@jd-data-limited/easy-fm/typegen'\n\nfunction required(name) { const value = process.env[name]; if (!value) throw new Error(\`Missing required environment variable \${name}\`); return value }\n\nexport default defineTypegenConfig({output: ${JSON.stringify(answers.output)}, entrypoint: './src/easyfm.ts', databases: {\n        ${databases}\n    }})\n`;

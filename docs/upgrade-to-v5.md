@@ -7,7 +7,7 @@ Particularly this includes:
 - First class support for multiple transports and providers.
 - Improved date, time, and timestamp handling via the JavaScript Temporal API
 - Support for automatic multi-session handling
--
+- Typegen and type enforcement
 
 ## Migration checklist
 
@@ -114,16 +114,8 @@ OAuth, Claris, and supplied-token credentials use one serialized session.
 
 ### Retry behavior
 
-When a provider throws `ProviderSessionExpiredError`, EasyFM retries these read-only
-operations once on a replacement session:
-
-- layout listing
-- layout metadata
-- record listing and finds
-- fetching one record
-
-EasyFM never automatically replays scripts, creates, updates, duplicates, deletes, or
-uploads. This avoids repeating side effects.
+If you're using `DataApiProvider` and EasyFM encounters a `Token Expired` error, EasyFM will automatically request a
+new token and retry the request. This only works if you are using username/password authentication.
 
 ### Closing
 
@@ -183,10 +175,10 @@ V4 used generic `Field<T>`. V5 uses concrete classes:
 | v4 declaration            | v5 declaration   | v5 `.value` type                 |
 | ------------------------- | ---------------- | -------------------------------- |
 | `Field<string>`           | `TextField`      | `string`                         |
-| `Field<number>`           | `NumberField`    | `number \| null`                 |
-| `Field<Moment>` timestamp | `TimeStampField` | `Temporal.PlainDateTime \| null` |
-| `Field<Moment>` time      | `TimeField`      | `Temporal.PlainTime \| null`     |
-| `Field<Moment>` date      | `DateField`      | `Temporal.PlainDate \| null`     |
+| `Field<number>`           | `NumberField`    | `number \| "?" \| null`                 |
+| `Field<Moment>` timestamp | `TimeStampField` | `Temporal.PlainDateTime \| "?" \| null` |
+| `Field<Moment>` time      | `TimeField`      | `Temporal.PlainTime \| "?" \| null`     |
+| `Field<Moment>` date      | `DateField`      | `Temporal.PlainDate \| "?" \| null`     |
 | `Field<Container>`        | `ContainerField` | container reference string       |
 
 Example:

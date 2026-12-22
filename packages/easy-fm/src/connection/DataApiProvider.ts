@@ -4,6 +4,7 @@ import type {
     loginOptionsClaris,
     loginOptionsFileMaker,
     loginOptionsOAuth,
+    loginOptionsOtto,
     loginOptionsToken,
 } from '../types.js';
 import { FMHostMetadata } from '../types.js';
@@ -23,9 +24,14 @@ import type {
     RecordOperationOptions,
 } from './databaseProvider.js';
 import { ProviderSessionExpiredError } from './databaseProvider.js';
+import { normaliseUrl } from '../utils/normaliseUrl.js';
 
 type Credentials =
-    loginOptionsOAuth | loginOptionsFileMaker | loginOptionsClaris | loginOptionsToken;
+    | loginOptionsOAuth
+    | loginOptionsFileMaker
+    | loginOptionsClaris
+    | loginOptionsToken
+    | loginOptionsOtto;
 export interface DataApiProviderOptions extends databaseOptionsWithExternalSources<Credentials> {
     hostname: string;
     verify?: boolean;
@@ -39,22 +45,37 @@ export class DataApiProvider implements DatabaseProvider {
         timeStampFormat: 'MM/DD/YYYY HH:mm:ss',
     };
     readonly #options: DataApiProviderOptions;
-    readonly #origin: string;
+    readonly #hostEndpoint: URL;
     readonly #endpoint: string;
 
     constructor(options: DataApiProviderOptions) {
-        const host = new URL(options.hostname);
-        if (host.protocol !== 'http:' && host.protocol !== 'https:') {
+        const prefix = options.credentials.method === 'otto' ? '/otto' : '';
+        this.#hostEndpoint = new URL(
+            `${normaliseUrl(options.hostname)}${prefix}/fmi/data/v2`,
+        );
+        if (
+            this.#hostEndpoint.protocol !== 'http:' &&
+            this.#hostEndpoint.protocol !== 'https:'
+        ) {
             throw new Error('hostname MUST begin with either http:// or https://');
         }
         this.#options = options;
         this.name = options.database;
-        this.#origin = host.origin;
-        this.#endpoint = `${host.origin}/fmi/data/v2/databases/${encodeURIComponent(options.database)}`;
+        const database =
+            options.credentials.method === 'otto' &&
+            !options.database.toLowerCase().endsWith('.fmp12')
+                ? `${options.database}.fmp12`
+                : options.database;
+        this.#endpoint = `${this.#hostEndpoint}/databases/${encodeURIComponent(database)}`;
     }
 
     async connect(context: ProviderContext): Promise<ProviderConnection> {
-        const response = await fetch(`${this.#origin}/fmi/data/v2/productInfo`, {
+        const credentials = this.#options.credentials;
+        const productInfoEndpoint =
+            credentials.method === 'otto'
+                ? `${normaliseUrl(this.#options.hostname)}/fmi/data/v2/productInfo`
+                : `${this.#hostEndpoint}/productInfo`;
+        const response = await fetch(productInfoEndpoint, {
             signal: context.signal,
         });
         const raw = await response.json();
@@ -72,9 +93,10 @@ export class DataApiProvider implements DatabaseProvider {
                 .replace('dd', 'DD')
                 .replace('yyyy', 'YYYY'),
         });
-        const credentials = this.#options.credentials;
         const maxSessions =
-            credentials.method === 'filemaker' ? (credentials.sessionPoolSize ?? 8) : 1;
+            credentials.method === 'filemaker'
+                ? (credentials.sessionPoolSize ?? 8)
+                : 1;
         return {
             formatting: this.formatting,
             maxSessions,
@@ -93,13 +115,14 @@ export class DataApiProvider implements DatabaseProvider {
                 "External sources are only supported with the 'filemaker' login method",
             );
         }
-        if (credentials.method === 'token') {
+        if (credentials.method === 'token' || credentials.method === 'otto') {
             return new DataApiSession(
                 this.#endpoint,
                 credentials.token,
                 new CookieJar(),
                 signal,
                 debug,
+                false,
                 false,
             );
         }
@@ -133,11 +156,12 @@ export class DataApiProvider implements DatabaseProvider {
             signal,
             debug,
             true,
+            credentials.method === 'filemaker',
         );
     }
 }
 
-class DataApiSession implements ProviderSession {
+export class DataApiSession implements ProviderSession {
     #closed = false;
     constructor(
         private readonly endpoint: string,
@@ -146,6 +170,7 @@ class DataApiSession implements ProviderSession {
         private readonly databaseSignal: AbortSignal,
         private readonly debug: boolean,
         private readonly ownsToken: boolean,
+        private readonly retryExpiredOperation: boolean,
     ) {}
 
     async execute<K extends DatabaseOperationType>(
@@ -254,6 +279,16 @@ class DataApiSession implements ProviderSession {
         }
         const parsed = ApiResults.passthrough().parse(body);
         if (parsed.messages[0].code !== 0) {
+            // FileMaker can report an expired Data API token in a normal API
+            // response (HTTP 200), so translate it to the provider-level
+            // signal that makes Database replace the session and apply the
+            // credential-specific retry policy. The server rejected the
+            // token before running the operation.
+            if (parsed.messages[0].code === 952) {
+                throw new ProviderSessionExpiredError(undefined, {
+                    retryable: this.retryExpiredOperation,
+                });
+            }
             throw new FMError(parsed.messages[0].code, response.status, parsed);
         }
         return { response, body: parsed as typeof parsed & { response?: any } };
@@ -281,7 +316,9 @@ class DataApiSession implements ProviderSession {
                 this.cookies.addCookie(url, value);
             }
             if (response.status === 401) {
-                throw new ProviderSessionExpiredError();
+                throw new ProviderSessionExpiredError(undefined, {
+                    retryable: this.retryExpiredOperation,
+                });
             }
             if (response.status >= 300 && response.status < 400) {
                 const location = response.headers.get('location');

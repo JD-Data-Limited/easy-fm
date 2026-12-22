@@ -7,6 +7,7 @@ export {
     writeDataApiInitialization,
     writeMultiDatabaseInitialization,
     type DataApiInitAnswers,
+    type DataApiInitDatabaseAnswers,
     type MultiDatabaseInitAnswers,
 } from './init.js';
 export {
@@ -24,6 +25,5 @@ export {
     type TypegenField,
     type TypegenLayout,
     type TypegenSchema,
-    type TypegenTransport,
     type TypegenValidator,
 } from './types.js';

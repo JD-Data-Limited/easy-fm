@@ -13,8 +13,7 @@ describe('easyfm init', () => {
         );
         try {
             await writeDataApiInitialization(config, {
-                provider: 'data-api/odata',
-                transports: 'both',
+                transport: 'data-api',
                 hostname: 'https://example.test',
                 database: 'CRM',
                 username: 'admin',
@@ -25,7 +24,7 @@ describe('easyfm init', () => {
             const environment = await readFile(join(root, '.env'), 'utf8');
             const gitignore = await readFile(join(root, '.gitignore'), 'utf8');
             expect(generated).not.toContain('validator:');
-            expect(generated).toContain('transports: ["data-api","odata"]');
+            expect(generated).toContain("provider: 'data-api'");
             expect(generated).not.toContain('secret');
             expect(environment).toContain('# keep me');
             expect(environment).toContain('OTHER=value');
@@ -34,8 +33,7 @@ describe('easyfm init', () => {
             expect(gitignore).toBe('.env\n');
             await expect(
                 writeDataApiInitialization(config, {
-                    provider: 'data-api/odata',
-                    transports: 'data-api',
+                    transport: 'data-api',
                     hostname: 'https://other.test',
                     database: 'Other',
                     username: 'x',
@@ -48,13 +46,35 @@ describe('easyfm init', () => {
         }
     });
 
+    it('configures Otto with an API key and writes it to the environment file', async () => {
+        const root = await mkdtemp(join(tmpdir(), 'easyfm-otto-init-'));
+        const config = join(root, 'easyfm.config.js');
+        try {
+            await writeDataApiInitialization(config, {
+                transport: 'otto',
+                hostname: 'https://otto.example.test',
+                database: 'CRM',
+                token: 'otto-secret',
+                output: './generated',
+            });
+            const generated = await readFile(config, 'utf8');
+            const environment = await readFile(join(root, '.env'), 'utf8');
+            expect(generated).toContain("provider: 'otto'");
+            expect(generated).toContain("credentials: {method: 'otto', token: required('FM_OTTO_TOKEN')}");
+            expect(generated).not.toContain('otto-secret');
+            expect(environment).toContain('FM_OTTO_TOKEN="otto-secret"');
+            expect(environment).not.toContain('FM_USERNAME=');
+        } finally {
+            await rm(root, { recursive: true, force: true });
+        }
+    });
+
     it('preserves gitignore and does not duplicate an existing env rule', async () => {
         const root = await mkdtemp(join(tmpdir(), 'easyfm-gitignore-'));
         try {
             await writeFile(join(root, '.gitignore'), 'dist/\n/.env\n');
             await writeDataApiInitialization(join(root, 'easyfm.config.js'), {
-                provider: 'data-api/odata',
-                transports: 'both',
+                transport: 'data-api',
                 hostname: 'https://example.test',
                 database: 'CRM',
                 username: 'admin',

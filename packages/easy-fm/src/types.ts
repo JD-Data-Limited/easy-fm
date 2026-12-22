@@ -46,6 +46,12 @@ export interface loginOptionsToken {
     token: string;
 }
 
+/** Use the Otto Data API wrapper **/
+export interface loginOptionsOtto {
+    method: 'otto';
+    token: string;
+}
+
 /** Use FileMaker Data API OAuth headers to create session. */
 export interface loginOptionsOAuth {
     method: 'oauth';

@@ -139,7 +139,11 @@ describe('Temporal record behavior', () => {
         record._onSave();
 
         expect(record.edited).toBe(false);
-        expect(record.fields.Date.value?.equals(updated)).toBe(true);
+        const date = record.fields.Date.value;
+        if (!(date instanceof Temporal.PlainDate)) {
+            throw new Error('Expected the Date field to contain a Temporal.PlainDate');
+        }
+        expect(date.equals(updated)).toBe(true);
         expect(record.fieldsToObject().fieldData).toEqual({});
     });
 

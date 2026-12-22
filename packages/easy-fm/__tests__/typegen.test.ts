@@ -87,10 +87,7 @@ describe('typegen', () => {
             expect(runtime).toContain('schemaOverrides.database');
             expect(runtime).not.toContain('DataApiProvider');
             expect(runtime).not.toContain('export interface');
-            expect(JSON.parse(manifest).databases.database.transports).toEqual([
-                'data-api',
-                'odata',
-            ]);
+            expect(JSON.parse(manifest).databases.database).not.toHaveProperty('transports');
         } finally {
             await rm(root, { recursive: true, force: true });
         }
@@ -385,13 +382,9 @@ void exact
                 databases: {
                     crm: {
                         source: source('People'),
-                        provider: 'data-api/odata',
-                        transports: ['data-api', 'odata'],
                     },
                     stock: {
                         source: source('People'),
-                        provider: 'custom',
-                        transports: ['odata'],
                     },
                 },
             });
@@ -408,10 +401,8 @@ void exact
             expect(runtime).toContain(
                 'stock: createStockClient(providers.stock, schemaOverrides.stock)',
             );
-            expect(manifest.databases.stock).toMatchObject({
-                provider: 'custom',
-                transports: ['odata'],
-            });
+            expect(manifest.databases.stock).toHaveProperty('layouts');
+            expect(manifest.databases.stock).not.toHaveProperty('transports');
         } finally {
             await rm(root, { recursive: true, force: true });
         }

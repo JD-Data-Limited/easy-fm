@@ -19,28 +19,60 @@ Claris Data API reference:
 ## Install
 
 ```sh
+# npm
 npm install @jd-data-limited/easy-fm
+# pnpm
+pnpm add @jd-data-limited/easy-fm
+# Yarn
+yarn add @jd-data-limited/easy-fm
+# Bun
+bun add @jd-data-limited/easy-fm
 ```
 
-## Quick Start
+## Getting started
+
+Use the local EasyFM CLI to set up credentials and generate a client from your FileMaker
+schema. The setup asks for the host, database, transport (FileMaker Data API or Otto),
+credentials, and output directory. It writes credentials to `.env` and creates
+`easyfm.config.js`. Keep `.env` out of version control.
+
+```sh
+# npm
+npm exec -- easyfm init
+# pnpm
+pnpm exec easyfm init
+# Yarn
+yarn run easyfm init
+# Bun
+bun run easyfm init
+```
+
+Generate the client after setup:
+
+```sh
+# npm
+npm exec -- easyfm typegen
+# pnpm
+pnpm exec easyfm typegen
+# Yarn
+yarn run easyfm typegen
+# Bun
+bun run easyfm typegen
+```
+
+By default, typegen writes `client.js`, `client.d.ts`, and `schema.json` to
+`src/easyfm-generated/`. It also creates `src/easyfm.ts`, which builds a ready-to-use
+client from the connection details in `.env`. Typegen never overwrites this entrypoint,
+so you can edit it if your application needs a custom setup.
+
+Load `.env` using your application's existing environment setup, then import the
+entrypoint. The database key and layout names below come from your typegen config and
+FileMaker schema; use the field names returned in your generated types.
 
 ```ts
-import { Database, DataApiProvider } from '@jd-data-limited/easy-fm';
+import { easyfm } from './easyfm.js';
 
-const database = Database.create({
-    provider: new DataApiProvider({
-        hostname: 'https://example.com',
-        database: 'Contacts',
-        credentials: {
-            method: 'filemaker',
-            username: 'api-user',
-            password: 'secret',
-        },
-        externalSources: [],
-    }),
-});
-
-const layout = database.layout('Contacts_API');
+const layout = easyfm.database.Contacts_API;
 const records = await layout.records
     .list({
         portals: {},
@@ -52,6 +84,12 @@ for (const record of records) {
     console.log(record.fields.FirstName.value, record.fields.LastName.value);
 }
 ```
+
+The generated declaration file supplies the layout, field, and portal types, so editor
+completion and TypeScript errors follow the schema typegen discovered. `schema.json`
+contains the schema manifest. If your config defines a database key such as `crm`, access
+its layouts through `easyfm.crm`; generated types also flag unknown layout and field
+names.
 
 ## Important Notes
 

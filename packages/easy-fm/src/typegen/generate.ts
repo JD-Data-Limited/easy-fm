@@ -79,8 +79,6 @@ export async function generate(config: TypegenConfig): Promise<{
                 db.key,
                 {
                     ...db.schema,
-                    provider: db.config.provider,
-                    transports: db.config.transports ?? ['data-api', 'odata'],
                 },
             ]),
         ),
@@ -127,7 +125,10 @@ async function createEntrypoint(
     const providers = databases
         .map((db) => {
             const runtime = db.config.runtime!;
-            return `${prop(db.key)}: new DataApiProvider({hostname: required(${quote(runtime.hostnameEnv)}), database: required(${quote(runtime.databaseEnv)}), credentials: {method: 'filemaker', username: required(${quote(runtime.usernameEnv)}), password: required(${quote(runtime.passwordEnv)})}, externalSources: []})`;
+            const credentials = runtime.provider === 'otto'
+                ? `{method: 'otto', token: required(${quote(runtime.tokenEnv)})}`
+                : `{method: 'filemaker', username: required(${quote(runtime.usernameEnv)}), password: required(${quote(runtime.passwordEnv)})}`;
+            return `${prop(db.key)}: new DataApiProvider({hostname: required(${quote(runtime.hostnameEnv)}), database: required(${quote(runtime.databaseEnv)}), credentials: ${credentials}, externalSources: []})`;
         })
         .join(',\n    ');
     const contents = `/* Created by easyfm typegen. This file is yours and will not be overwritten. */\nimport {DataApiProvider} from '@jd-data-limited/easy-fm'\nimport {createEasyFMClient} from ${quote(generatedImport)}\n\nfunction required(name: string) { const value = process.env[name]; if (!value) throw new Error(\`Missing required environment variable \${name}\`); return value }\n\nexport const easyfm = createEasyFMClient({\n    ${providers}\n})\n`;
@@ -176,7 +177,6 @@ function databaseEntries(config: TypegenConfig): Array<[string, TypegenDatabaseC
             'database',
             {
                 source: config.source,
-                transports: config.transports,
                 layouts: config.layouts,
                 runtime: config.runtime,
             },

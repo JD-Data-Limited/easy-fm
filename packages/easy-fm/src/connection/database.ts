@@ -217,7 +217,8 @@ export class Database<T extends DatabaseStructure> implements DatabaseBase {
         } catch (error) {
             if (
                 error instanceof ProviderSessionExpiredError &&
-                isReadOnly(operation.type)
+                (error.retryable === true ||
+                    (error.retryable === undefined && isReadOnly(operation.type)))
             ) {
                 return await attempt();
             }

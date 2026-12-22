@@ -1,15 +1,25 @@
 import chalk from 'chalk';
 import inquirer from 'inquirer';
+import type { Question } from 'inquirer';
 import { dirname, resolve } from 'node:path';
 import {
     configExists,
-    type DataApiInitAnswers,
+    type DataApiInitDatabaseAnswers,
     writeMultiDatabaseInitialization,
 } from '../typegen/init.js';
 
 export { configExists } from '../typegen/init.js';
 export interface InitOptions {
     config: string;
+}
+interface InitPromptAnswers {
+    key: string;
+    transport: 'data-api' | 'otto';
+    hostname: string;
+    database: string;
+    username?: string;
+    password?: string;
+    token?: string;
 }
 
 export async function initializeTypegen({ config }: InitOptions): Promise<boolean> {
@@ -28,10 +38,10 @@ export async function initializeTypegen({ config }: InitOptions): Promise<boolea
             validate: required('Output directory'),
         },
     ]);
-    const databases: Array<DataApiInitAnswers & { key: string }> = [];
+    const databases: DataApiInitDatabaseAnswers[] = [];
     let more = true;
     while (more) {
-        const answers = await inquirer.prompt<DataApiInitAnswers & { key: string }>([
+        const questions: Question<InitPromptAnswers>[] = [
             {
                 type: 'input',
                 name: 'key',
@@ -45,19 +55,12 @@ export async function initializeTypegen({ config }: InitOptions): Promise<boolea
             },
             {
                 type: 'select',
-                name: 'provider',
-                message: 'Provider',
-                choices: [{ name: 'Data API/OData', value: 'data-api/odata' }],
-            },
-            {
-                type: 'select',
-                name: 'transports',
-                message: 'Transports',
-                default: 'both',
+                name: 'transport',
+                message: 'Data API transport',
+                default: 'data-api',
                 choices: [
-                    { name: 'Both', value: 'both' },
-                    { name: 'Data API', value: 'data-api' },
-                    { name: 'OData', value: 'odata' },
+                    { name: 'FileMaker Data API', value: 'data-api' },
+                    { name: 'Otto', value: 'otto' },
                 ],
             },
             {
@@ -78,16 +81,28 @@ export async function initializeTypegen({ config }: InitOptions): Promise<boolea
                 name: 'username',
                 message: 'Username',
                 validate: required('Username'),
+                when: (answers: Partial<InitPromptAnswers>) =>
+                    answers.transport === 'data-api',
             },
             {
                 type: 'password',
                 name: 'password',
                 message: 'Password',
-                mask: '*',
                 validate: required('Password'),
+                when: (answers: Partial<InitPromptAnswers>) =>
+                    answers.transport === 'data-api',
             },
-        ]);
-        databases.push(answers);
+            {
+                type: 'password',
+                name: 'token',
+                message: 'Otto API key',
+                validate: required('Otto API key'),
+                when: (answers: Partial<InitPromptAnswers>) =>
+                    answers.transport === 'otto',
+            },
+        ];
+        const answers = await inquirer.prompt<InitPromptAnswers>(questions);
+        databases.push(toInitAnswers(answers));
         const result = await inquirer.prompt<{ more: boolean }>([
             {
                 type: 'confirm',
@@ -107,6 +122,29 @@ export async function initializeTypegen({ config }: InitOptions): Promise<boolea
     );
     console.log(chalk.dim('Keep .env out of version control.'));
     return true;
+}
+
+function toInitAnswers(
+    answers: InitPromptAnswers,
+): DataApiInitDatabaseAnswers {
+    const base = {
+        key: answers.key,
+        hostname: answers.hostname,
+        database: answers.database,
+    };
+    if (answers.transport === 'otto') {
+        if (!answers.token) throw new Error('Otto API key is required');
+        return { ...base, transport: 'otto', token: answers.token };
+    }
+    if (!answers.username || !answers.password) {
+        throw new Error('Username and password are required');
+    }
+    return {
+        ...base,
+        transport: 'data-api',
+        username: answers.username,
+        password: answers.password,
+    };
 }
 
 function required(label: string) {

@@ -26,8 +26,6 @@ export interface TypegenSchema {
     layouts: TypegenLayout[];
     diagnostics?: TypegenDiagnostic[];
 }
-export type TypegenTransport = 'data-api' | 'odata';
-
 export interface SchemaSource {
     introspect(): Promise<TypegenSchema>;
 }
@@ -47,8 +45,6 @@ export interface TypegenConfig {
     runtime?: DataApiRuntimeDescriptor;
     /** Single-database shorthand. */
     source?: SchemaSource;
-    /** Placeholder describing intended runtime transports. */
-    transports?: TypegenTransport[];
     /** Restrict output to these FileMaker layout names. */
     layouts?: string[];
     /** @deprecated Zod is now built in and this option is ignored. */
@@ -59,21 +55,24 @@ export interface TypegenConfig {
 
 export interface TypegenDatabaseConfig {
     source: SchemaSource;
-    provider?: string;
-    transports?: TypegenTransport[];
     layouts?: string[];
     /** @deprecated Zod is now built in and this option is ignored. */
     validator?: TypegenValidator;
     runtime?: DataApiRuntimeDescriptor;
 }
 
-export interface DataApiRuntimeDescriptor {
+export type DataApiRuntimeDescriptor = {
     provider: 'data-api';
     hostnameEnv: string;
     databaseEnv: string;
     usernameEnv: string;
     passwordEnv: string;
-}
+} | {
+    provider: 'otto';
+    hostnameEnv: string;
+    databaseEnv: string;
+    tokenEnv: string;
+};
 
 export function defineTypegenConfig(config: TypegenConfig): TypegenConfig {
     return config;
