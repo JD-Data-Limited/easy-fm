@@ -78,12 +78,12 @@ describe('typegen', () => {
                 'createEasyFMClient<const SchemaOverrides extends EasyFMSchemaOverrides',
             );
             expect(runtime).toContain(
-                'withSchemaValidation(provider, easyFMSchemas.database)',
+                'withSchemaValidation(provider, createDatabaseSchemas(schemaOverrides))',
             );
             expect(runtime).toContain('LPeople: database.layout("API People")');
-            expect(runtime).toContain('validator: zodValidator');
+            expect(runtime).toContain('normalizeFileMakerNullableValue (schema)');
             expect(runtime).toContain(
-                'record: z.object({recordId: z.string(), modId: z.string(), fieldData:',
+                'providerRecord: z.object({recordId: z.string(), modId: z.string(), fieldData:',
             );
             expect(runtime).toContain('providerRecord: z.object(');
             expect(runtime).toContain('portalDataInfo: z.array(');
@@ -223,7 +223,7 @@ declare const providers: EasyFMProviders
 const client = createEasyFMClient(providers, {database: {Flags: {fields: {
     Enabled: z.union([z.literal(0), z.literal(1)])
 }}}})
-type Enabled = typeof client.database.Flags extends Layout<infer Definition>
+type Enabled = typeof client.database.LFlags extends Layout<infer Definition>
     ? Definition['fields']['Enabled']['value']
     : never
 declare const enabled: Enabled
@@ -354,7 +354,7 @@ void exact
                     },
                 },
             );
-            const record = await client.database.Flags.records.get(1);
+            const record = await client.database.LFlags.records.get(1);
             expect(record.fields.Enabled.value).toBeNull();
             expect(record.fields.Label.value).toBe('');
             expect(record.fields.DueDate.value).toBeNull();
@@ -362,7 +362,7 @@ void exact
             expect(record.fields.ChangedAt.value).toBeNull();
             expect(record.fields.Attachment.value).toBeNull();
 
-            const errorRecord = await client.database.Flags.records.get(2);
+            const errorRecord = await client.database.LFlags.records.get(2);
             expect(errorRecord.fields.Enabled.value).toBe('?');
             expect(errorRecord.fields.Label.value).toBe('?');
             expect(errorRecord.fields.DueDate.value).toBe('?');

@@ -20,7 +20,7 @@ export async function generate(config: TypegenConfig): Promise<{
     layouts: number;
     databases: number;
     diagnostics: Array<import('./types.js').TypegenDiagnostic & { database: string }>;
-    entrypoint?: { path: string; created: boolean };
+    entrypoint?: { path: string; declarationPath?: string; created: boolean };
     sample: string;
 }> {
     const diagnostics: Array<
