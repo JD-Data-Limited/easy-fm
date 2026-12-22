@@ -1,0 +1,98 @@
+---
+title: Querying
+description: Learn how to query your FileMaker database with EasyFM
+---
+
+Understanding how to query your database is a fundamental part of EasyFM. This section will show you how to build and
+run queries.
+
+A basic query where you want to fetch everything looks something like this, where `Contacts` is your database and
+`Users` is your layout:
+
+```typescript
+import {easyfm} from "./easyfm.js"
+
+const query = await easyfm.Contacts.Users.records.list({ portals: [] })
+const records = await query.fetch()
+```
+
+## Adding a find request
+
+You may want to only fetch records that match (or don't match) a given criteria. This can be done by adding
+"Find Requests" to your query. In EasyFM, you define a find request as such:
+
+```typescript
+import {query as q} from "@jd-data-limited/easy-fm"
+
+const findReq = {
+    "firstName": q`=john`,
+    "lastName": q`=doe`
+}
+```
+
+The same as in FileMaker, a record will match a given find request if it matches *all* of the field conditions defined
+in that request.
+
+Field values in a find request *must* be defined using the EasyFM query (or q) string template function. This function
+helps ensure good and secure query formatting. You can hardcode values, or pass variables in like so:
+
+```typescript
+import {query as q} from "@jd-data-limited/easy-fm"
+
+const emailAddress = "john.doe@example.com"
+
+const findReq = {
+    "emailAddress": q`=${emailAddress}`,
+}
+```
+
+Note the `@` symbol in the email address. If we were to use <code>q\`=john.doe@example.com\`</code> FileMaker would
+interpret the @ as a wildcard. This is dangerous as it can allow for query injection.
+Because we're using <code>q\`=$\{emailAddress\}\`</code>, EasyFM automatically formats the inputted email such that it
+treats the `@` as a genuine character and not a wildcard.
+
+
+EasyFM supports the same field querying syntax as FileMaker. That
+means you can use the same special search characters and wildcards that are supported in FileMaker:
+
+Matching:
+- `=` math whole word (or match empty)
+- `==` match entire field
+
+Ranges and values:
+- `<` less than
+- `≤` less than or equal
+- `>` greater than
+- `≥` greater than or equal
+- `...` range
+
+Wildcards:
+- `@` any one character
+- `#` any one digit
+- `*` zero or more characters
+- `\` escape next character
+- `""` match phrase (from word start)
+- `*""` match phrase (from anywhere)
+
+Special:
+- `!` find duplicates
+- `//` today's date
+- `?` invalid value
+- `~` relaxed search (Japanese only)
+
+What does this mean/do? There are a few moving parts here, so let's break this down.
+
+```typescript
+import {query as q} from "@jd-data-limited/easy-fm"
+```
+
+EasyFM exports a string templating function called `query`. We recommend casting this to q in your import.
+
+
+<Callout>
+    EasyFM requires that you always define the 'portals' attribute when fetching records. We've intentionally designed
+    it in
+    this way as fetching portal data can significantly slow down application speed. Idea being to encourage users only
+    to
+    fetch portals if necessary.
+</Callout>

@@ -139,7 +139,7 @@ describe('Temporal record behavior', () => {
         record._onSave();
 
         expect(record.edited).toBe(false);
-        expect(record.fields.Date.value?.equals(updated)).toBe(true);
+        expect(record.fields.Date.value?.toString()).toBe(updated.toString());
         expect(record.fieldsToObject().fieldData).toEqual({});
     });
 
