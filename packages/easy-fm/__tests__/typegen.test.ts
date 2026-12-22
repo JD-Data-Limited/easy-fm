@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as ts from 'typescript';
+import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
 import { generate, zodTypegenValidator } from '../dist/typegen/index.js';
 
@@ -232,33 +232,45 @@ void exact
 `,
                 'utf8',
             );
-            const program = ts.createProgram([consumer], {
-                target: ts.ScriptTarget.ES2022,
-                module: ts.ModuleKind.NodeNext,
-                moduleResolution: ts.ModuleResolutionKind.NodeNext,
-                strict: true,
-                skipLibCheck: true,
-                noEmit: true,
-            });
-            const diagnostics = ts.getPreEmitDiagnostics(program);
-            expect(
-                ts.formatDiagnosticsWithColorAndContext(diagnostics, {
-                    getCanonicalFileName: (name) => name,
-                    getCurrentDirectory: () => process.cwd(),
-                    getNewLine: () => '\n',
-                }),
-            ).toBe('');
+            try {
+                execFileSync(
+                    join(process.cwd(), 'node_modules/.bin/tsc'),
+                    [
+                        '--target',
+                        'ES2022',
+                        '--module',
+                        'NodeNext',
+                        '--moduleResolution',
+                        'NodeNext',
+                        '--strict',
+                        '--skipLibCheck',
+                        '--noEmit',
+                        '--ignoreConfig',
+                        consumer,
+                    ],
+                    { cwd: process.cwd(), encoding: 'utf8' },
+                );
+            } catch (error) {
+                const diagnostic = error as Error & { stderr?: Buffer };
+                throw new Error(diagnostic.stderr?.toString() ?? diagnostic.message);
+            }
 
             const generatedRuntime = join(output, 'client.cjs');
-            await writeFile(
-                generatedRuntime,
-                ts.transpileModule(await readFile(join(output, 'client.js'), 'utf8'), {
-                    compilerOptions: {
-                        module: ts.ModuleKind.CommonJS,
-                        target: ts.ScriptTarget.ES2022,
-                    },
-                }).outputText,
-                'utf8',
+            execFileSync(
+                'pnpm',
+                [
+                    'exec',
+                    'babel',
+                    join(output, 'client.js'),
+                    '--no-babelrc',
+                    '--presets',
+                    '@babel/preset-env',
+                    '--plugins',
+                    '@babel/plugin-transform-modules-commonjs',
+                    '--out-file',
+                    generatedRuntime,
+                ],
+                { cwd: process.cwd(), encoding: 'utf8' },
             );
             const generated = jest.requireActual(generatedRuntime);
             const metadataField = (
