@@ -25,6 +25,7 @@ describe('easyfm init', () => {
             const gitignore = await readFile(join(root, '.gitignore'), 'utf8');
             expect(generated).not.toContain('validator:');
             expect(generated).toContain("provider: 'data-api'");
+            expect(generated).toContain("entrypoint: './src/easyfm.ts'");
             expect(generated).not.toContain('secret');
             expect(environment).toContain('# keep me');
             expect(environment).toContain('OTHER=value');

@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as ts from 'typescript';
+import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
 import { generate, zodTypegenValidator } from '../dist/typegen/index.js';
 
@@ -71,7 +71,7 @@ describe('typegen', () => {
             expect(client).toContain('database: DatabaseProvider');
             expect(client).toContain('export interface EasyFMClient');
             expect(client).toContain('database: DatabaseClient');
-            expect(client).toContain('people: Layout<DatabasePeopleLayout<');
+            expect(client).toContain('LPeople: Layout<DatabasePeopleLayout<');
             expect(client).toContain('export interface DatabasePeopleFields');
             expect(client).toContain('fields: DatabasePeopleFields');
             expect(client).toContain(
@@ -79,6 +79,11 @@ describe('typegen', () => {
             );
             expect(runtime).toContain(
                 'withSchemaValidation(provider, createDatabaseSchemas(schemaOverrides))',
+            );
+            expect(runtime).toContain('LPeople: database.layout("API People")');
+            expect(runtime).toContain('normalizeFileMakerNullableValue (schema)');
+            expect(runtime).toContain(
+                'providerRecord: z.object({recordId: z.string(), modId: z.string(), fieldData:',
             );
             expect(runtime).toContain('providerRecord: z.object(');
             expect(runtime).toContain('portalDataInfo: z.array(');
@@ -215,7 +220,7 @@ declare const providers: EasyFMProviders
 const client = createEasyFMClient(providers, {database: {Flags: {fields: {
     Enabled: z.union([z.literal(0), z.literal(1)])
 }}}})
-type Enabled = typeof client.database.Flags extends Layout<infer Definition>
+type Enabled = typeof client.database.LFlags extends Layout<infer Definition>
     ? Definition['fields']['Enabled']['value']
     : never
 declare const enabled: Enabled
@@ -224,33 +229,45 @@ void exact
 `,
                 'utf8',
             );
-            const program = ts.createProgram([consumer], {
-                target: ts.ScriptTarget.ES2022,
-                module: ts.ModuleKind.NodeNext,
-                moduleResolution: ts.ModuleResolutionKind.NodeNext,
-                strict: true,
-                skipLibCheck: true,
-                noEmit: true,
-            });
-            const diagnostics = ts.getPreEmitDiagnostics(program);
-            expect(
-                ts.formatDiagnosticsWithColorAndContext(diagnostics, {
-                    getCanonicalFileName: (name) => name,
-                    getCurrentDirectory: () => process.cwd(),
-                    getNewLine: () => '\n',
-                }),
-            ).toBe('');
+            try {
+                execFileSync(
+                    join(process.cwd(), 'node_modules/.bin/tsc'),
+                    [
+                        '--target',
+                        'ES2022',
+                        '--module',
+                        'NodeNext',
+                        '--moduleResolution',
+                        'NodeNext',
+                        '--strict',
+                        '--skipLibCheck',
+                        '--noEmit',
+                        '--ignoreConfig',
+                        consumer,
+                    ],
+                    { cwd: process.cwd(), encoding: 'utf8' },
+                );
+            } catch (error) {
+                const diagnostic = error as Error & { stderr?: Buffer };
+                throw new Error(diagnostic.stderr?.toString() ?? diagnostic.message);
+            }
 
             const generatedRuntime = join(output, 'client.cjs');
-            await writeFile(
-                generatedRuntime,
-                ts.transpileModule(await readFile(join(output, 'client.js'), 'utf8'), {
-                    compilerOptions: {
-                        module: ts.ModuleKind.CommonJS,
-                        target: ts.ScriptTarget.ES2022,
-                    },
-                }).outputText,
-                'utf8',
+            execFileSync(
+                'pnpm',
+                [
+                    'exec',
+                    'babel',
+                    join(output, 'client.js'),
+                    '--no-babelrc',
+                    '--presets',
+                    '@babel/preset-env',
+                    '--plugins',
+                    '@babel/plugin-transform-modules-commonjs',
+                    '--out-file',
+                    generatedRuntime,
+                ],
+                { cwd: process.cwd(), encoding: 'utf8' },
             );
             const generated = jest.requireActual(generatedRuntime);
             const metadataField = (
@@ -346,7 +363,7 @@ void exact
                     },
                 },
             );
-            const record = await client.database.Flags.records.get(1);
+            const record = await client.database.LFlags.records.get(1);
             expect(record.fields.Enabled.value).toBeNull();
             expect(record.fields.Label.value).toBe('');
             expect(record.fields.DueDate.value).toBeNull();
@@ -354,7 +371,7 @@ void exact
             expect(record.fields.ChangedAt.value).toBeNull();
             expect(record.fields.Attachment.value).toBeNull();
 
-            const errorRecord = await client.database.Flags.records.get(2);
+            const errorRecord = await client.database.LFlags.records.get(2);
             expect(errorRecord.fields.Enabled.value).toBe('?');
             expect(errorRecord.fields.Label.value).toBe('?');
             expect(errorRecord.fields.DueDate.value).toBe('?');
@@ -403,6 +420,7 @@ void exact
             );
             expect(manifest.databases.stock).toHaveProperty('layouts');
             expect(manifest.databases.stock).not.toHaveProperty('transports');
+            expect(runtime).toContain('LPeople: database.layout("People")');
         } finally {
             await rm(root, { recursive: true, force: true });
         }
@@ -451,7 +469,8 @@ void exact
 
     it('creates a working user entrypoint once and never overwrites it', async () => {
         const root = await mkdtemp(join(tmpdir(), 'easyfm-entrypoint-'));
-        const entrypoint = join(root, 'src', 'easyfm.ts');
+        const entrypoint = join(root, 'src', 'easyfm.js');
+        const declaration = join(root, 'src', 'easyfm.d.ts');
         const config = {
             output: join(root, 'src', 'generated'),
             entrypoint,
@@ -478,9 +497,17 @@ void exact
             const contents = await readFile(entrypoint, 'utf8');
             expect(contents).toContain('export const easyfm = createEasyFMClient');
             expect(contents).toContain('required("FM_CRM_PASSWORD")');
+            expect(contents).toContain('function required(name)');
+            expect(contents).not.toContain('name: string');
+            const declarationContents = await readFile(declaration, 'utf8');
+            expect(declarationContents).toContain(
+                'export declare const easyfm: EasyFMClient',
+            );
+            expect(first.entrypoint?.declarationPath).toBe(declaration);
             const second = await generate(config);
             expect(second.entrypoint?.created).toBe(false);
             expect(await readFile(entrypoint, 'utf8')).toBe(contents);
+            expect(await readFile(declaration, 'utf8')).toBe(declarationContents);
         } finally {
             await rm(root, { recursive: true, force: true });
         }
